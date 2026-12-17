@@ -44,6 +44,9 @@ jobs:
           name: video
           path: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
           retention-days: 1
+      - name: Install ffmpeg
+        if: ${{ github.event.client_payload.audio != null }}
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Mux audio
         if: ${{ github.event.client_payload.audio != null }}
         env:
