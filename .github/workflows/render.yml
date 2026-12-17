@@ -14,6 +14,8 @@ on:
         description: "Output file name"
         required: true
         default: out.mp4
+  repository_dispatch:
+    types: [render]
 
 jobs:
   render:
@@ -29,13 +31,22 @@ jobs:
         run: npm ci
       - name: Write props
         env:
-          PROPS: ${{ inputs.props }}
+          PROPS: ${{ github.event.client_payload.props || inputs.props }}
         run: printf '%s' "$PROPS" > props.json
       - name: Render
-        run: npx remotion render src/index.tsx "${{ inputs.composition }}" "${{ inputs.out }}" --props=props.json --concurrency=2 --log=error
+        env:
+          COMP: ${{ github.event.client_payload.composition || inputs.composition || 'Main' }}
+          OUT: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
+        run: npx remotion render src/index.tsx "$COMP" "$OUT" --props=props.json --concurrency=2 --log=error
       - name: Upload video
         uses: actions/upload-artifact@v4
         with:
           name: video
-          path: ${{ inputs.out }}
+          path: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
           retention-days: 1
+      - name: Deliver
+        if: ${{ github.event.client_payload.cb != '' }}
+        env:
+          CB: ${{ github.event.client_payload.cb }}
+          OUT: ${{ github.event.client_payload.out || 'out.mp4' }}
+        run: curl -s -X POST --data-binary @"$OUT" -H 'content-type: video/mp4' "$CB"
