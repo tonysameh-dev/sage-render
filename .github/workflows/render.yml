@@ -49,4 +49,5 @@ jobs:
         env:
           CB: ${{ github.event.client_payload.cb }}
           OUT: ${{ github.event.client_payload.out || 'out.mp4' }}
-        run: curl -s -X POST --data-binary @"$OUT" -H 'content-type: video/mp4' "$CB"
+        run: |
+          curl -s -X POST --data-binary @"$OUT" -H "content-type: video/mp4" "$CB"
