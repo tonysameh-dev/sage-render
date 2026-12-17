@@ -49,26 +49,7 @@ jobs:
         env:
           AUDIO: ${{ toJSON(github.event.client_payload.audio) }}
           OUT: ${{ github.event.client_payload.out || 'out.mp4' }}
-        run: |
-          python3 - <<'PY'
-          import json, os, subprocess, urllib.request
-          audio = json.loads(os.environ["AUDIO"])
-          out = os.environ["OUT"]
-          props = json.load(open("props.json"))
-          segs = []
-          for i, u in enumerate(audio):
-              req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-              data = urllib.request.urlopen(req, timeout=60).read()
-              open("a%d.wav" % i, "wb").write(data)
-              dur = str(props["scenes"][i].get("dur", 4.5))
-              seg = "p%d.m4a" % i
-              subprocess.run(["ffmpeg","-y","-v","error","-i","a%d.wav" % i,"-af","adelay=350|350,apad","-t",dur,"-ar","44100","-ac","1","-c:a","aac","-b:a","128k",seg], check=True)
-              segs.append(seg)
-          open("list.txt","w").write("\n".join("file '%s'" % x for x in segs))
-          subprocess.run(["ffmpeg","-y","-v","error","-f","concat","-safe","0","-i","list.txt","-c","copy","full.m4a"], check=True)
-          subprocess.run(["ffmpeg","-y","-v","error","-i",out,"-i","full.m4a","-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-b:a","128k","-shortest","final.mp4"], check=True)
-          os.replace("final.mp4", out)
-          PY
+        run: python3 scripts/mux.py
       - name: Deliver
         if: ${{ github.event.client_payload.cb != '' }}
         env:
