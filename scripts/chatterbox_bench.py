@@ -1,3 +1,10 @@
+import torch as _t
+_orig_load = _t.load
+def _cpu_load(*a, **kw):
+    kw["map_location"] = _t.device("cpu")
+    return _orig_load(*a, **kw)
+_t.load = _cpu_load
+
 import sys, os, time, json
 from pathlib import Path
 import torch
