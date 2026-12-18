@@ -75,8 +75,8 @@ const SceneView: React.FC<{ s: SceneSpec; width: number; height: number; zoomOn:
   const f = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   const hasImg = !!s.img;
-  const kb = zoomOn ? interpolate(f, [0, durationInFrames], [1.09, 1.0]) : 1;
-  const panX = zoomOn ? interpolate(f, [0, durationInFrames], [index % 2 ? 1.2 : -1.2, index % 2 ? -1.2 : 1.2]) : 0;
+  const kb = zoomOn ? interpolate(f, [0, durationInFrames], [1.18, 1.0]) : 1;
+  const panX = zoomOn ? interpolate(f, [0, durationInFrames], [index % 2 ? 2.4 : -2.4, index % 2 ? -2.4 : 2.4]) : 0;
   const fadeIn = interpolate(f, [0, 11], [0, 1], { extrapolateRight: "clamp" });
   const fadeOut = interpolate(f, [durationInFrames - 11, durationInFrames], [1, 0], { extrapolateRight: "clamp" });
   const op = Math.min(fadeIn, fadeOut);
