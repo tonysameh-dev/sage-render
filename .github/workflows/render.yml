@@ -43,15 +43,13 @@ jobs:
         env:
           PROPS: ${{ github.event.client_payload.props || inputs.props }}
         run: printf '%s' "$PROPS" > props.json
-      - name: Voices first (scene durations follow the voice)
-        if: ${{ github.event.client_payload.audio != null }}
+      - name: Voices (Gemini TTS, one request for the whole script)
         env:
-          AUDIO: ${{ toJSON(github.event.client_payload.audio) }}
+          GEMINI_KEYS: ${{ secrets.GEMINI_KEYS }}
+          GEMINI_TTS_VOICE: "Charon"
           VOICE_DIR: voices
           SCENE_PAD: "0.25"
-          SCENE_MAX: "9.0"
-          AUDIO_WAIT_S: "420"
-        run: python3 scripts/voice_durs.py
+        run: python3 scripts/voices_gemini.py
       - name: Render
         env:
           COMP: ${{ github.event.client_payload.composition || inputs.composition || 'Main' }}
@@ -77,10 +75,10 @@ jobs:
           git clone --depth 1 https://huggingface.co/Rabe3/kemetone /tmp/kemetone
           python scripts/kemetone_voice.py
       - name: Mux audio
-        if: ${{ github.event.client_payload.audio != null || inputs.tts == 'kemetone' }}
+        if: ${{ always() }}
         env:
           AUDIO: ${{ toJSON(github.event.client_payload.audio) }}
-          VOICE_DIR: ${{ github.event.client_payload.audio != null && 'voices' || '' }}
+          VOICE_DIR: voices
           AUDIO_LOCAL_DIR: ${{ inputs.tts == 'kemetone' && '/tmp/voice' || '' }}
           OUT: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
           AUDIO_WAIT_S: "60"
