@@ -11,7 +11,9 @@ import subprocess
 import time
 import urllib.request
 
-audio = json.loads(os.environ["AUDIO"])
+audio = json.loads(os.environ.get("AUDIO") or "null") or []
+if not audio:
+    audio = [""] * len(json.load(open("props.json", encoding="utf-8"))["scenes"])
 out = os.environ.get("OUT", "out.mp4")
 props = json.load(open("props.json", encoding="utf-8"))
 WAIT_S = int(os.environ.get("AUDIO_WAIT_S", "180"))
