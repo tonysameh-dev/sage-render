@@ -42,6 +42,8 @@ texts = [
     "long|يا جماعة الخير، الصبر مفتاح الفرج، وكل واحد فينا لازم يعرف إن الأمل موجود، ومهما الدنيا ضاقت هيفضل فيه خير.",
     "medium2|النهاردة هنشوف حاجة غريبة جدا في الشارع، خد بالك ومتتحركش من مكانك.",
 ]
+outdir = Path("/tmp/out"); outdir.mkdir(exist_ok=True)
+import torchaudio
 for row in texts:
     label, t = row.split("|", 1)
     t0 = time.time()
@@ -49,6 +51,10 @@ for row in texts:
                      cfg_weight=0.5, audio_prompt_path=prompt)
     wall = time.time() - t0
     dur = len(wav.squeeze(0)) / m.sr
+    try:
+        torchaudio.save(str(outdir / (label + ".wav")), wav if wav.dim() == 2 else wav.unsqueeze(0), m.sr)
+    except Exception as e:
+        print("save_err", e, flush=True)
     print(json.dumps({"label": label, "chars": len(t), "audio_s": round(dur, 2),
                       "wall_s": round(wall, 1), "rtf": round(wall / max(dur, 0.01), 2)}), flush=True)
 print("DONE", flush=True)
