@@ -1,0 +1,31 @@
+name: tts-gemini
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "TTS job id"
+        required: true
+      text:
+        description: "Text"
+        required: true
+      tk:
+        description: "Worker token"
+        required: true
+
+jobs:
+  tts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Synth
+        env:
+          TEXT: ${{ inputs.text }}
+          JOBID: ${{ inputs.id }}
+          TK: ${{ inputs.tk }}
+          GEMINI_KEYS: ${{ secrets.GEMINI_KEYS }}
+        run: python3 scripts/tts_gemini_one.py
