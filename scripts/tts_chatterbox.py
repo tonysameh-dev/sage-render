@@ -10,6 +10,16 @@ import numpy as np
 import torch
 from huggingface_hub import snapshot_download
 
+_orig_load = torch.load
+
+
+def _cpu_load(*a, **k):
+    k.setdefault("map_location", torch.device("cpu"))
+    return _orig_load(*a, **k)
+
+
+torch.load = _cpu_load
+
 SPACE = Path("space")
 sys.path.insert(0, str(SPACE))
 
