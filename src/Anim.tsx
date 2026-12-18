@@ -257,31 +257,51 @@ const El: React.FC<{ e: AnimEl; f: number; dur: number; idx: number }> = ({ e, f
   }
 };
 
+const splitTwo = (text: string, forced?: string): [string, string] => {
+  const t = String(text || "").trim();
+  if (forced) return [t, forced];
+  if (t.length <= 24) return [t, ""];
+  const w = t.split(" ");
+  if (w.length < 3) return [t, ""];
+  let best: [string, string] = [t, ""];
+  let bestDiff = 1e9;
+  for (let i = 1; i < w.length; i++) {
+    const a = w.slice(0, i).join(" ");
+    const b = w.slice(i).join(" ");
+    const d = Math.abs(a.length - b.length);
+    if (d < bestDiff) {
+      bestDiff = d;
+      best = [a, b];
+    }
+  }
+  return best;
+};
+
 const Scene: React.FC<{ s: AnimScene; idx: number }> = ({ s, idx }) => {
   const f = useCurrentFrame();
   const { fps, height, width } = useVideoConfig();
   const dur = Math.max(1, Math.round(Number(s.dur || 3) * fps));
   const els = s.elements && s.elements.length ? s.elements : pick(s.text, idx);
-  const base = width * 0.052;
-  const text = String(s.text || "");
-  const size = s.size || Math.min(base * 1.15, Math.max(30, (width * 0.84) / Math.max(8, text.length) / 0.52));
-  const ty = height - 224;
+  const [l1, l2] = splitTwo(s.text, s.text2);
+  const longest = Math.max(l1.length, l2.length, 8);
+  const size = s.size || Math.min(width * 0.062, (width * 0.84) / (longest * 0.52));
+  const ty = height - (l2 ? 250 : 224);
   const fadeIn = ip(f, 0, 8, 0, 1);
   const fadeOut = ip(f, dur - 7, dur, 1, 0);
   const capOpacity = Math.min(fadeIn, fadeOut);
+  const capStyle: React.CSSProperties = {
+    position: "absolute", left: 0, width: "100%", textAlign: "center", direction: "rtl",
+    fontFamily: FONT, fontWeight: 800, fontSize: size, lineHeight: 1.42, color: WHITE,
+    textShadow: "0 3px 16px rgba(0,0,0,0.9), 0 1px 4px rgba(0,0,0,0.8)",
+    opacity: capOpacity, padding: "0 48px", boxSizing: "border-box",
+  };
   return (
     <AbsoluteFill style={{ background: BG }}>
       {els.map((e, i) => (
         <El key={i} e={e} f={f} dur={dur} idx={idx} />
       ))}
-      <div style={{ position: "absolute", left: 0, width: "100%", top: ty - size, textAlign: "center", direction: "rtl", fontFamily: FONT, fontWeight: 800, fontSize: size, lineHeight: 1.4, color: WHITE, textShadow: "0 3px 16px rgba(0,0,0,0.85)", opacity: capOpacity, padding: "0 40px", boxSizing: "border-box" }}>
-        {text}
-      </div>
-      {s.text2 ? (
-        <div style={{ position: "absolute", left: 0, width: "100%", top: ty - size + size * 1.4, textAlign: "center", direction: "rtl", fontFamily: FONT, fontWeight: 800, fontSize: size, lineHeight: 1.4, color: WHITE, textShadow: "0 3px 16px rgba(0,0,0,0.85)", opacity: capOpacity, padding: "0 40px", boxSizing: "border-box" }}>
-          {s.text2}
-        </div>
-      ) : null}
+      <div style={{ ...capStyle, top: ty - size }}>{l1}</div>
+      {l2 ? <div style={{ ...capStyle, top: ty - size + size * 1.42 }}>{l2}</div> : null}
     </AbsoluteFill>
   );
 };
