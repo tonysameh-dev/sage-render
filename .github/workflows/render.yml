@@ -92,6 +92,13 @@ jobs:
           done
           echo "mux failed after 3 attempts"
           exit 1
+      - name: Upload muxed video
+        if: ${{ github.event.client_payload.audio != null || inputs.tts == 'kemetone' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-muxed
+          path: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
+          retention-days: 1
       - name: Deliver
         if: ${{ github.event.client_payload.cb != '' }}
         env:
