@@ -11,11 +11,22 @@ import subprocess
 import time
 import urllib.request
 
-audio = json.loads(os.environ["AUDIO"])
+audio = json.loads(os.environ.get("AUDIO") or "[]") or []
+LOCAL_DIR = os.environ.get("AUDIO_LOCAL_DIR", "").strip()
 out = os.environ.get("OUT", "out.mp4")
 props = json.load(open("props.json", encoding="utf-8"))
 WAIT_S = int(os.environ.get("AUDIO_WAIT_S", "180"))
 deadline = time.time() + WAIT_S
+
+
+def local_wav(i):
+    """Voice file generated in this run (KemeTone path) instead of the worker queue."""
+    if not LOCAL_DIR:
+        return None
+    p = os.path.join(LOCAL_DIR, "scene%d.wav" % (i + 1))
+    if os.path.exists(p) and os.path.getsize(p) >= 2000:
+        return open(p, "rb").read()
+    return None
 
 
 def fetch(url):
@@ -56,9 +67,12 @@ def has_audio(path):
 
 missing = []
 segs = []
-for i, url in enumerate(audio):
+for i in range(len(props["scenes"])):
+    url = audio[i] if i < len(audio) else ""
     dur = str(props["scenes"][i].get("dur", 4.5))
-    data = fetch(url)
+    data = local_wav(i)
+    if data is None and url:
+        data = fetch(url)
     if data is None:
         missing.append(i)
         continue
