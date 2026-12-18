@@ -106,7 +106,10 @@ jobs:
           CB: ${{ github.event.client_payload.cb }}
           OUT: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
         run: |
-          curl -s -X POST --data-binary @"$OUT" -H "content-type: video/mp4" "$CB"
+          echo "delivering $OUT ($(stat -c%s "$OUT") bytes) to $CB"
+          RESP=$(curl -s -X POST --data-binary @"$OUT" -H "content-type: video/mp4" "$CB")
+          echo "deliver response: $RESP"
+          echo "$RESP" | grep -q '"ok":true' || { echo "DELIVERY FAILED - video not sent"; exit 1; }
       - name: Report failure to the user
         if: failure()
         env:
