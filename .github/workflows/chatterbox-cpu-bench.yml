@@ -1,0 +1,36 @@
+name: chatterbox-cpu-bench
+on:
+  workflow_dispatch:
+    inputs:
+      space_sha:
+        description: Space revision sha to clone
+        default: "224ac11f27e97136523102e5f28d27dbcb30a34e"
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: System info
+        run: |
+          nproc
+          free -g
+          df -h /
+          lscpu | grep -E "Model name|^CPU\(s\)" || true
+      - name: Cache HF models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-namaa-v1
+      - name: Install CPU torch + deps
+        run: |
+          python -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
+          python -m pip install -q "numpy==1.26.0" "librosa==0.10.0" "resampy==0.4.3" s3tokenizer "transformers==4.46.3" "diffusers==0.29.0" "omegaconf==2.3.0" "resemble-perth==1.0.1" "conformer==0.3.2" safetensors "silero-vad==5.1.2" huggingface_hub
+          python -c "import torch;print('torch',torch.__version__, torch.get_num_threads())"
+      - name: Clone NAMAA space
+        run: git clone --depth 1 https://huggingface.co/spaces/omarelshehy/NAMAA-Egyptian-Voice /tmp/namaa && ls /tmp/namaa
+      - name: Benchmark on CPU
+        run: python scripts/chatterbox_bench.py /tmp/namaa
