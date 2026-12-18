@@ -24,19 +24,34 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Install
         run: npm ci
+      - name: Install ffmpeg
+        if: ${{ github.event.client_payload.audio != null || inputs.tts == 'kemetone' }}
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Write props
         env:
           PROPS: ${{ github.event.client_payload.props || inputs.props }}
         run: printf '%s' "$PROPS" > props.json
+      - name: Voices first (scene durations follow the voice)
+        if: ${{ github.event.client_payload.audio != null }}
+        env:
+          AUDIO: ${{ toJSON(github.event.client_payload.audio) }}
+          VOICE_DIR: voices
+          SCENE_PAD: "0.25"
+          SCENE_MAX: "9.0"
+          AUDIO_WAIT_S: "420"
+        run: python3 scripts/voice_durs.py
       - name: Render
         env:
           COMP: ${{ github.event.client_payload.composition || inputs.composition || 'Main' }}
@@ -51,37 +66,25 @@ jobs:
           done
           echo "render failed after 3 attempts"
           exit 1
-      - name: Setup python (KemeTone)
-        if: ${{ inputs.tts == 'kemetone' }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
       - name: Generate voices (KemeTone)
         if: ${{ inputs.tts == 'kemetone' }}
         env:
           VOICE_OUT: /tmp/voice
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg
+          sudo apt-get install -y -qq espeak-ng ffmpeg
           python -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
           python -m pip install -q "kokoro>=0.9.4" soundfile numpy
           git clone --depth 1 https://huggingface.co/Rabe3/kemetone /tmp/kemetone
           python scripts/kemetone_voice.py
-      - name: Upload video
-        uses: actions/upload-artifact@v4
-        with:
-          name: video
-          path: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
-          retention-days: 1
-      - name: Install ffmpeg
-        if: ${{ github.event.client_payload.audio != null && inputs.tts != 'kemetone' }}
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Mux audio
         if: ${{ github.event.client_payload.audio != null || inputs.tts == 'kemetone' }}
         env:
           AUDIO: ${{ toJSON(github.event.client_payload.audio) }}
+          VOICE_DIR: ${{ github.event.client_payload.audio != null && 'voices' || '' }}
           AUDIO_LOCAL_DIR: ${{ inputs.tts == 'kemetone' && '/tmp/voice' || '' }}
           OUT: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
           AUDIO_WAIT_S: "60"
+          VOICE_LEAD_MS: "100"
         run: |
           for i in 1 2 3; do
             echo "mux attempt $i"
@@ -92,18 +95,17 @@ jobs:
           done
           echo "mux failed after 3 attempts"
           exit 1
-      - name: Upload muxed video
-        if: ${{ github.event.client_payload.audio != null || inputs.tts == 'kemetone' }}
+      - name: Upload video
         uses: actions/upload-artifact@v4
         with:
-          name: video-muxed
+          name: video
           path: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
           retention-days: 1
       - name: Deliver
         if: ${{ github.event.client_payload.cb != '' }}
         env:
           CB: ${{ github.event.client_payload.cb }}
-          OUT: ${{ github.event.client_payload.out || 'out.mp4' }}
+          OUT: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
         run: |
           curl -s -X POST --data-binary @"$OUT" -H "content-type: video/mp4" "$CB"
       - name: Report failure to the user
