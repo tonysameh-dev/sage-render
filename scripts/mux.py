@@ -11,22 +11,11 @@ import subprocess
 import time
 import urllib.request
 
-audio = json.loads(os.environ.get("AUDIO") or "[]") or []
-LOCAL_DIR = os.environ.get("AUDIO_LOCAL_DIR", "").strip()
+audio = json.loads(os.environ["AUDIO"])
 out = os.environ.get("OUT", "out.mp4")
 props = json.load(open("props.json", encoding="utf-8"))
 WAIT_S = int(os.environ.get("AUDIO_WAIT_S", "180"))
 deadline = time.time() + WAIT_S
-
-
-def local_wav(i):
-    """Voice file generated in this run (KemeTone path) instead of the worker queue."""
-    if not LOCAL_DIR:
-        return None
-    p = os.path.join(LOCAL_DIR, "scene%d.wav" % (i + 1))
-    if os.path.exists(p) and os.path.getsize(p) >= 2000:
-        return open(p, "rb").read()
-    return None
 
 
 def fetch(url):
@@ -67,21 +56,18 @@ def has_audio(path):
 
 missing = []
 segs = []
-for i in range(len(props["scenes"])):
-    url = audio[i] if i < len(audio) else ""
+for i, url in enumerate(audio):
     dur = str(props["scenes"][i].get("dur", 4.5))
-    data = local_wav(i)
-    if data is None and url:
-        data = fetch(url)
+    data = fetch(url)
     if data is None:
         missing.append(i)
         continue
     wav = "a%d.wav" % i
     open(wav, "wb").write(data)
-    seg = "p%d.m4a" % i
+    seg = "p%d.wav" % i
     subprocess.run(
         ["ffmpeg", "-y", "-v", "error", "-i", wav, "-af", "adelay=350|350,apad",
-         "-t", dur, "-ar", "44100", "-ac", "1", "-c:a", "aac", "-b:a", "128k", seg],
+         "-t", dur, "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", seg],
         check=True,
     )
     segs.append(seg)
@@ -94,13 +80,37 @@ with open("list.txt", "w") as f:
     f.write("\n".join("file '%s'" % s for s in segs))
 
 subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0",
-                "-i", "list.txt", "-c", "copy", "full.m4a"], check=True)
-subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", out, "-i", "full.m4a",
+                "-i", "list.txt", "-c", "copy", "full.wav"], check=True)
+
+# Loudness: same target the voice samples used (-16 LUFS), single pass, no clipping.
+subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", "full.wav",
+                "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+                "-ar", "44100", "-c:a", "pcm_s16le", "norm.wav"], check=True)
+
+# Encode once at the end, higher bitrate than before (192k instead of 128k).
+subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", out, "-i", "norm.wav",
                 "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-                "-c:a", "aac", "-b:a", "128k", "-shortest", "final.mp4"], check=True)
+                "-c:a", "aac", "-b:a", "192k", "-shortest", "final.mp4"], check=True)
 os.replace("final.mp4", out)
 
-vd, ad = duration(out), duration("full.m4a")
+vd, ad = duration(out), duration("norm.wav")
+
+
+def loudness(path):
+    """Integrated LUFS and true peak of the muxed file, straight from ffmpeg."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path,
+                        "-af", "loudnorm=print_format=json", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    txt = r.stderr
+    start = txt.rfind("{")
+    end = txt.rfind("}")
+    if start == -1 or end == -1:
+        return None
+    try:
+        data = json.loads(txt[start:end + 1])
+        return float(data["input_i"]), float(data["input_tp"])
+    except Exception:
+        return None
 if not has_audio(out):
     print("FAILED: %s has no audio track after muxing" % out, flush=True)
     raise SystemExit(3)
@@ -108,4 +118,9 @@ if abs(vd - ad) > 1.5:
     print("FAILED: audio length %.2fs does not match video %.2fs" % (ad, vd), flush=True)
     raise SystemExit(4)
 
-print("muxed", out, os.path.getsize(out), "bytes", "video=%.2fs audio=%.2fs scenes=%d" % (vd, ad, len(segs)))
+loud = loudness(out)
+if loud:
+    print("muxed", out, os.path.getsize(out), "bytes", "video=%.2fs audio=%.2fs scenes=%d" % (vd, ad, len(segs)),
+          "lufs=%.1f truepeak=%.1fdB" % loud, "clip=%s" % ("yes" if loud[1] > -0.1 else "no"))
+else:
+    print("muxed", out, os.path.getsize(out), "bytes", "video=%.2fs audio=%.2fs scenes=%d" % (vd, ad, len(segs)))
