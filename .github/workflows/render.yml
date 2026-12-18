@@ -61,6 +61,7 @@ jobs:
         env:
           AUDIO: ${{ toJSON(github.event.client_payload.audio) }}
           OUT: ${{ github.event.client_payload.out || 'out.mp4' }}
+          AUDIO_WAIT_S: "60"
         run: |
           for i in 1 2 3; do
             echo "mux attempt $i"
