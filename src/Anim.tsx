@@ -1,341 +1,307 @@
 import React from "react";
-import { AbsoluteFill, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { Pro } from "./Pro";
+import { AbsoluteFill, Sequence, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+
+export type AnimEl = {
+  k: string;
+  x?: number;
+  y?: number;
+  size?: number;
+  color?: string;
+  len?: number;
+  w?: number;
+  spin?: number[];
+  h?: number[];
+  base?: number;
+  gap?: number;
+  x0?: number;
+  cols?: number;
+  rows?: number;
+  cell?: number;
+  y0?: number;
+  n?: number;
+  passes?: number;
+  span?: number;
+  bands?: number[];
+  bars?: number;
+  amp?: number;
+  period?: number;
+  cycles?: number;
+  steps?: string[];
+  items?: (string | [string, string])[];
+  stagger?: number;
+  shrink?: number;
+  dim?: number;
+};
 
 export type AnimScene = {
-  type: string;
+  type?: string;
   text: string;
+  text2?: string;
   sub?: string;
-  value?: number;
-  unit?: string;
-  items?: { label: string; value: number }[];
   dur?: number;
-  theme?: string;
+  elements?: AnimEl[];
+  size?: number;
 };
-export type AnimProps = { scenes: AnimScene[]; fps?: number; width?: number; height?: number; theme?: string };
+
+export type AnimProps = {
+  scenes: AnimScene[];
+  fps?: number;
+  width?: number;
+  height?: number;
+  background?: string;
+};
 
 const FONT = '"Noto Sans Arabic","Noto Kufi Arabic","Noto Naskh Arabic","DejaVu Sans",sans-serif';
-const ACC = "#ff9f45";
-const ACC2 = "#4fd1c5";
+const CY = "#35d3ff";
+const DIM = "#1b6b8a";
+const WHITE = "#ffffff";
+const BG = "#070d17";
 
-const fitSize = (t: string, base: number) => {
-  const n = String(t || "").length;
-  if (n <= 14) return base;
-  if (n <= 22) return base * 0.88;
-  if (n <= 32) return base * 0.74;
-  if (n <= 46) return base * 0.62;
-  if (n <= 64) return base * 0.52;
-  return base * 0.44;
+const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
+const ip = (f: number, a: number, b: number, from: number, to: number) =>
+  interpolate(f, [a, b], [from, to], clamp);
+
+/** Shape family from the words, so a scene always moves even when the bot sends only text. */
+const KEYWORDS: [string[], AnimEl[]][] = [
+  [["نوم", "نايم", "نام", "ليل", "بدري", "غريب"], [
+    { k: "glow", x: 830, y: 215, size: 230, color: "#dceeff" },
+    { k: "ring", x: 420, y: 430, size: 370, spin: [0, 190] },
+    { k: "line", x: 420, y: 430, len: 215, spin: [0, 470], color: WHITE },
+  ]],
+  [["مخ", "دماغ", "خلايا", "سموم"], [
+    { k: "pulse", x: 540, y: 410, size: 250, cycles: 2 },
+    { k: "grid", cols: 3, rows: 3, cell: 120, gap: 90, y0: 270, color: "#1f7f9e" },
+    { k: "dots", n: 6, y: 300, passes: 2, color: "#ff8a3d" },
+  ]],
+  [["سائل", "مسار", "بيغسل", "غسيل", "موجات"], [
+    { k: "wave", bands: [300, 430, 560], bars: 7, amp: 17 },
+    { k: "dots", n: 9, y: 430, passes: 3 },
+  ]],
+  [["قلة", "تعبان", "تعب", "نقص"], [
+    { k: "bars", base: 670, h: [320, 285, 255, 225, 195, 165] },
+    { k: "counter", steps: ["100٪", "70٪", "45٪", "30٪"], y: 175 },
+  ]],
+  [["ذاكر", "ساعة", "زيادة", "فرق"], [
+    { k: "grid", cols: 4, rows: 3, cell: 120, gap: 80, y0: 265 },
+    { k: "counter", steps: ["2", "4", "6", "8"], y: 135 },
+  ]],
+];
+
+const DEFAULTS: AnimEl[][] = [
+  [{ k: "ring", x: 540, y: 400, size: 330, spin: [0, 160] }, { k: "line", x: 540, y: 400, len: 300, spin: [0, 320] }],
+  [{ k: "wave", bands: [320, 460], bars: 6 }, { k: "dots", n: 6, y: 460, passes: 2 }],
+  [{ k: "grid", cols: 3, rows: 2, cell: 130, gap: 90, y0: 300 }],
+];
+
+const pick = (text: string, idx: number): AnimEl[] => {
+  const t = String(text || "");
+  let best: AnimEl[] | null = null;
+  let score = 0;
+  for (const [words, els] of KEYWORDS) {
+    let s = 0;
+    for (const w of words) if (t.includes(w)) s += w.length >= 4 ? 2 : 1;
+    if (s > score) {
+      score = s;
+      best = els;
+    }
+  }
+  return best || DEFAULTS[idx % DEFAULTS.length];
 };
 
-const Words: React.FC<{ text: string; from: number; per: number; size: number; color: string }> = ({ text, from, per, size, color }) => {
-  const f = useCurrentFrame();
-  const words = String(text || "").split(/\s+/).filter(Boolean);
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "baseline", width: "100%", maxWidth: "100%", boxSizing: "border-box", gap: "0.08em 0.28em", direction: "rtl", textAlign: "center" }}>
-      {words.map((w, i) => {
-        const st = from + i * per;
-        const p = interpolate(f, [st, st + 8], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-        return (
-          <span key={i} style={{ display: "inline-block", opacity: p, transform: `translateY(${(1 - p) * size * 0.32}px)`, color, fontSize: size, fontWeight: 800, lineHeight: 1.3, fontFamily: FONT }}>{w}</span>
-        );
-      })}
-    </div>
-  );
+const dot: React.CSSProperties = { position: "absolute", borderRadius: "50%" };
+
+const El: React.FC<{ e: AnimEl; f: number; dur: number; idx: number }> = ({ e, f, dur, idx }) => {
+  const frames = dur;
+  const color = e.color || CY;
+  switch (e.k) {
+    case "glow": {
+      const size = e.size || 200;
+      const p = ip(f, 0, frames * 0.5, 0.72, 1);
+      return (
+        <div style={{ ...dot, left: (e.x || 540) - size / 2, top: (e.y || 210) - size / 2, width: size, height: size, background: color, transform: `scale(${p})`, opacity: 0.95 }} />
+      );
+    }
+    case "ring": {
+      const size = e.size || 360;
+      const spin = e.spin || [0, 0];
+      const rot = ip(f, 0, frames, spin[0], spin[1]);
+      return (
+        <div style={{ position: "absolute", left: (e.x || 540) - size / 2, top: (e.y || 420) - size / 2, width: size, height: size, borderRadius: "50%", border: `${Math.max(6, size * 0.055)}px solid ${color}`, transform: `rotate(${rot}deg)`, boxSizing: "border-box" }} />
+      );
+    }
+    case "line": {
+      const len = e.len || 330;
+      const w = e.w || 6;
+      const spin = e.spin || [0, 0];
+      const rot = ip(f, 0, frames, spin[0], spin[1]);
+      return (
+        <div style={{ position: "absolute", left: (e.x || 540) - w / 2, top: (e.y || 430) - len / 2, width: w, height: len, background: color, transform: `rotate(${rot}deg)`, transformOrigin: "50% 50%" }} />
+      );
+    }
+    case "bars": {
+      const hs = e.h || [300, 270, 240, 210, 180, 150];
+      const base = e.base || 670;
+      const bw = e.w || 72;
+      const gap = e.gap || 116;
+      const x0 = e.x0 || 540 - ((hs.length - 1) * gap) / 2;
+      const shrink = e.shrink || 0.42;
+      const stag = e.stagger || 0.35;
+      return (
+        <>
+          {hs.map((h, i) => {
+            const st = stag * i * 30;
+            const k = ip(f, st, st + 27, 1, shrink);
+            return (
+              <div key={i} style={{ position: "absolute", left: x0 + i * gap - bw / 2, top: base - h * k, width: bw, height: h * k, background: color, borderRadius: 4 }} />
+            );
+          })}
+        </>
+      );
+    }
+    case "grid": {
+      const cols = e.cols || 4;
+      const rows = e.rows || 3;
+      const cell = e.cell || 120;
+      const gap = e.gap || 80;
+      const x0 = e.x0 || 540 - ((cols - 1) * (cell + gap)) / 2;
+      const y0 = e.y0 || 265;
+      const stag = e.stagger || 0.13;
+      const dim = e.dim ?? 14;
+      return (
+        <>
+          {Array.from({ length: cols * rows }).map((_, i) => {
+            const r = Math.floor(i / cols);
+            const c = i % cols;
+            const st = stag * i * 30;
+            const o = ip(f, st, st + 8, dim, 100);
+            return (
+              <div key={i} style={{ position: "absolute", left: x0 + c * (cell + gap) - cell / 2, top: y0 + r * (cell + gap), width: cell, height: cell, background: color, opacity: o / 100, borderRadius: 6 }} />
+            );
+          })}
+        </>
+      );
+    }
+    case "dots": {
+      const n = e.n || 9;
+      const y = e.y || 430;
+      const x0 = e.x0 ?? -40;
+      const x1 = e.x0 !== undefined ? x0 + 1160 : 1120;
+      const size = e.size || 22;
+      const passes = e.passes || 3;
+      const span = (e.span || 1.0) * 30;
+      const gap = (e.span ? 0.12 : 0.12) * 30;
+      return (
+        <>
+          {Array.from({ length: passes }).map((_, rep) =>
+            Array.from({ length: n }).map((__, i) => {
+              const st = gap * i + rep * span;
+              const p = ip(f, st, st + span, 0, 1);
+              const o = Math.min(ip(f, st, st + 3, 0, 1), ip(f, st + span - 3, st + span, 1, 0));
+              if (f < st || f > st + span) return null;
+              return <div key={`${rep}-${i}`} style={{ ...dot, left: x0 + (x1 - x0) * p, top: y - size / 2, width: size, height: size, background: color, opacity: o }} />;
+            })
+          )}
+        </>
+      );
+    }
+    case "wave": {
+      const bands = e.bands || [300, 430, 560];
+      const cnt = e.bars || 7;
+      const amp = e.amp || 17;
+      const period = (e.period || 0.85) * 30;
+      const bw = e.w || 110;
+      const hh = typeof (e as unknown as { h?: unknown }).h === "number" ? ((e as unknown as { h: number }).h) : 9;
+      const gap = e.gap || 145;
+      return (
+        <>
+          {bands.map((yy, bi) =>
+            Array.from({ length: cnt }).map((_, i) => {
+              const ph = 0.16 * ((i + bi) % 3) * 30;
+              const dy = Math.sin(((f + ph) / period) * Math.PI * 2) * amp;
+              return (
+                <div key={`${bi}-${i}`} style={{ position: "absolute", left: 100 + i * gap - bw / 2, top: yy + dy - hh / 2, width: bw, height: hh, background: bi === Math.floor(bands.length / 2) ? CY : DIM, borderRadius: 4 }} />
+              );
+            })
+          )}
+        </>
+      );
+    }
+    case "pulse": {
+      const cycles = e.cycles || 2;
+      const size = e.size || 250;
+      const per = (e.period || 1.3) * 30;
+      return (
+        <>
+          {Array.from({ length: cycles }).map((_, i) => {
+            const st = i * per;
+            if (f < st || f > st + per) return null;
+            const p = ip(f, st, st + per, 0.3, 2.0);
+            const o = ip(f, st, st + per, 0.8, 0);
+            return <div key={i} style={{ position: "absolute", left: (e.x || 540) - size / 2, top: (e.y || 410) - size / 2, width: size, height: size, borderRadius: "50%", border: `8px solid ${color}`, transform: `scale(${p})`, opacity: o, boxSizing: "border-box" }} />;
+          })}
+        </>
+      );
+    }
+    case "counter": {
+      const steps = e.steps || [];
+      const per = frames / Math.max(1, steps.length);
+      const i = Math.min(steps.length - 1, Math.floor(f / per));
+      const lab = steps[i] || "";
+      const o = Math.min(ip(f, i * per, i * per + 3, 0, 1), ip(f, i * per + per - 3, i * per + per, 1, 0));
+      return (
+        <div style={{ position: "absolute", left: 0, width: "100%", top: (e.y || 175) - 70, textAlign: "center", direction: "ltr", fontFamily: FONT, fontWeight: 900, fontSize: e.size || 132, color: e.color || WHITE, opacity: o }}>{lab}</div>
+      );
+    }
+    default:
+      return null;
+  }
 };
 
-const Bg: React.FC<{ dark: boolean; accent?: string }> = ({ dark, accent }) => {
+const Scene: React.FC<{ s: AnimScene; idx: number }> = ({ s, idx }) => {
   const f = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
-  const t = durationInFrames ? f / durationInFrames : 0;
-  const dx = Math.sin(t * Math.PI * 2) * 6;
-  const dy = Math.cos(t * Math.PI * 2) * 5;
-  const a = accent || ACC;
+  const { fps, height, width } = useVideoConfig();
+  const dur = Math.max(1, Math.round(Number(s.dur || 3) * fps));
+  const els = s.elements && s.elements.length ? s.elements : pick(s.text, idx);
+  const base = width * 0.052;
+  const text = String(s.text || "");
+  const size = s.size || Math.min(base * 1.15, Math.max(30, (width * 0.84) / Math.max(8, text.length) / 0.52));
+  const ty = height - 224;
+  const fadeIn = ip(f, 0, 8, 0, 1);
+  const fadeOut = ip(f, dur - 7, dur, 1, 0);
+  const capOpacity = Math.min(fadeIn, fadeOut);
   return (
-    <>
-      <AbsoluteFill style={{ background: dark ? "linear-gradient(158deg,#080b10 0%,#131a23 52%,#1e2a37 100%)" : "linear-gradient(158deg,#ffffff 0%,#f5f2ec 58%,#eae3d6 100%)" }} />
-      <AbsoluteFill style={{ background: `radial-gradient(circle at ${72 + dx}% ${16 + dy}%, ${a}30 0%, rgba(0,0,0,0) 55%)` }} />
-      <AbsoluteFill style={{ background: `radial-gradient(circle at ${20 - dx}% ${82 - dy}%, ${ACC2}26 0%, rgba(0,0,0,0) 52%)` }} />
-    </>
-  );
-};
-
-const Kicker: React.FC<{ t?: string; dark: boolean; size: number }> = ({ t, dark, size }) =>
-  t ? (
-    <div style={{ position: "absolute", top: "7%", width: "100%", textAlign: "center", color: dark ? "rgba(247,243,234,0.62)" : "rgba(18,22,27,0.55)", fontFamily: FONT, fontSize: size, fontWeight: 700, letterSpacing: 1 }}>{t}</div>
-  ) : null;
-
-const SceneBody: React.FC<{ s: AnimScene; W: number; H: number }> = ({ s, W, H }) => {
-  const f = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
-  const dark = s.theme !== "light";
-  const fg = dark ? "#f7f3ea" : "#10151b";
-  const base = Math.round(Math.min(W, H) * 0.086);
-  const type = String(s.type || "title").toLowerCase();
-  const pad = Math.round(W * 0.08);
-  const per = Math.max(2, Math.min(6, Math.round((durationInFrames * 0.4) / Math.max(1, String(s.text || "").split(/\s+/).filter(Boolean).length))));
-  const inP = interpolate(f, [0, 10], [0, 1], { extrapolateRight: "clamp" });
-  if (type === "stat" || type === "circle" || type === "list" || type === "steps" || type === "compare") return <Pro s={s as any} W={W} H={H} />;
-
-  if (type === "circle") {
-    const v = Math.max(0, Math.min(100, Number(s.value || 0)));
-    const p = interpolate(f, [0, Math.max(12, Math.min(durationInFrames - 4, 42))], [0, 1], { extrapolateRight: "clamp" });
-    const R = Math.min(W, H) * 0.19;
-    const circ = 2 * Math.PI * R;
-    return (
-      <AbsoluteFill>
-        <Bg dark={dark} accent={ACC2} />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "center" }}>
-          <div style={{ position: "relative", width: R * 2.4, height: R * 2.4, display: "flex", justifyContent: "center", alignItems: "center" }}>
-            <svg width={R * 2.4} height={R * 2.4} style={{ position: "absolute", transform: "rotate(-90deg)" }}>
-              <circle cx={R * 1.2} cy={R * 1.2} r={R} stroke={dark ? "rgba(255,255,255,0.13)" : "rgba(0,0,0,0.09)"} strokeWidth={R * 0.15} fill="none" />
-              <circle cx={R * 1.2} cy={R * 1.2} r={R} stroke={ACC2} strokeWidth={R * 0.15} fill="none" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - (v * p) / 100)} />
-            </svg>
-            <div style={{ direction: "rtl", fontFamily: FONT, fontSize: base * 1.35, fontWeight: 900, color: fg }}>{Math.round(v * p)}{s.unit || "%"}</div>
-          </div>
-        </AbsoluteFill>
-        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: Math.round(H * 0.14), paddingLeft: pad, paddingRight: pad }}>
-          <Words text={s.text} from={6} per={per} size={fitSize(s.text, base * 0.66)} color={fg} />
-        </AbsoluteFill>
-        <Kicker t={s.sub} dark={dark} size={Math.round(base * 0.34)} />
-      </AbsoluteFill>
-    );
-  }
-  if (type === "compare") {
-    const parts = String(s.text || "").split("|");
-    const l1 = String((s.items && s.items[0] && s.items[0].label) || parts[0] || "قبل");
-    const l2 = String((s.items && s.items[1] && s.items[1].label) || parts[1] || "بعد");
-    const v1 = Number((s.items && s.items[0] && s.items[0].value) || 40);
-    const v2 = Number((s.items && s.items[1] && s.items[1].value) || 90);
-    const mx = Math.max(v1, v2, 1);
-    const p = interpolate(f, [0, 26], [0, 1], { extrapolateRight: "clamp" });
-    const bw = Math.round(Math.min(W, H) * 0.16);
-    return (
-      <AbsoluteFill>
-        <Bg dark={dark} accent={ACC} />
-        <AbsoluteFill style={{ flexDirection: "row", justifyContent: "center", alignItems: "flex-end", gap: Math.round(W * 0.07), paddingBottom: Math.round(H * 0.3), direction: "rtl" }}>
-          {[{ l: l1, v: v1, c: dark ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.25)" }, { l: l2, v: v2, c: ACC }].map((b, i) => (
-            <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-              <div style={{ fontFamily: FONT, fontWeight: 900, fontSize: base * 0.6, color: fg }}>{Math.round(b.v * p)}</div>
-              <div style={{ width: bw, height: Math.max(10, (b.v / mx) * Math.min(H, W) * 0.34 * p), background: b.c, borderRadius: bw * 0.18 }} />
-              <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: base * 0.44, color: fg, direction: "rtl", maxWidth: bw * 2.2, textAlign: "center" }}>{b.l}</div>
-            </div>
-          ))}
-        </AbsoluteFill>
-        <AbsoluteFill style={{ justifyContent: "flex-start", alignItems: "center", paddingTop: Math.round(H * 0.13), paddingLeft: pad, paddingRight: pad }}>
-          <Words text={s.sub || ""} from={4} per={per} size={fitSize(s.sub || "", base * 0.6)} color={fg} />
-        </AbsoluteFill>
-      </AbsoluteFill>
-    );
-  }
-  if (type === "steps") {
-    const cur = Math.max(1, Math.min(3, Number(s.value || 1)));
-    const items = (s.items && s.items.length ? s.items.map((x) => x.label) : String(s.text || "").split("|")).slice(0, 3);
-    return (
-      <AbsoluteFill>
-        <Bg dark={dark} accent={ACC2} />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", gap: Math.round(H * 0.05), padding: pad, direction: "rtl" }}>
-          {items.map((lab, i) => {
-            const on = i + 1 <= cur;
-            const o = interpolate(f, [i * 6, i * 6 + 12], [0, 1], { extrapolateRight: "clamp" });
-            return (
-              <div key={i} style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: Math.round(W * 0.04), opacity: o, transform: `translateX(${(1 - o) * 30}px)` }}>
-                <div style={{ width: Math.round(Math.min(W, H) * 0.13), height: Math.round(Math.min(W, H) * 0.13), borderRadius: 999, background: on ? ACC2 : dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)", display: "flex", justifyContent: "center", alignItems: "center", fontFamily: FONT, fontWeight: 900, fontSize: base * 0.55, color: on ? "#06202a" : fg }}>{i + 1}</div>
-                <div style={{ fontFamily: FONT, fontWeight: 800, fontSize: fitSize(String(lab), base * 0.62), color: fg, direction: "rtl" }}>{lab}</div>
-              </div>
-            );
-          })}
-        </AbsoluteFill>
-        <Kicker t={s.sub} dark={dark} size={Math.round(base * 0.34)} />
-      </AbsoluteFill>
-    );
-  }
-  if (type === "shapes") {
-    const R = Math.min(W, H);
-    const rot = interpolate(f, [0, Math.max(1, durationInFrames)], [0, 42], { extrapolateRight: "clamp" });
-    const grow = interpolate(f, [0, Math.max(10, durationInFrames * 0.5)], [0.82, 1], { extrapolateRight: "clamp" });
-    return (
-      <AbsoluteFill>
-        <Bg dark={dark} accent={ACC} />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", paddingBottom: Math.round(H * 0.18) }}>
-          <div style={{ position: "relative", width: R * 0.72, height: R * 0.72, transform: `scale(${grow}) rotate(${rot}deg)` }}>
-            <div style={{ position: "absolute", inset: 0, borderRadius: 999, border: `${Math.max(3, R * 0.012)}px solid ${ACC}55` }} />
-            <div style={{ position: "absolute", inset: R * 0.09, borderRadius: 999, border: `${Math.max(2, R * 0.008)}px solid ${ACC2}44` }} />
-            <div style={{ position: "absolute", left: "50%", top: "50%", width: R * 0.3, height: R * 0.3, marginLeft: -R * 0.15, marginTop: -R * 0.15, borderRadius: 999, background: `radial-gradient(circle, ${ACC}66 0%, ${ACC}00 72%)` }} />
-            <div style={{ position: "absolute", width: R * 0.1, height: R * 0.1, borderRadius: 999, background: ACC, top: -R * 0.05, left: R * 0.31, boxShadow: `0 0 ${R * 0.08}px ${ACC}aa` }} />
-          </div>
-        </AbsoluteFill>
-        <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.5) 22%, rgba(0,0,0,0) 46%)" }} />
-        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: Math.round(H * 0.14), paddingLeft: pad, paddingRight: pad }}>
-          <Words text={s.text} from={6} per={per} size={fitSize(s.text, base)} color={fg} />
-        </AbsoluteFill>
-        <Kicker t={s.sub} dark={dark} size={Math.round(base * 0.34)} />
-      </AbsoluteFill>
-    );
-  }
-  if (type === "stat") {
-    const v = Number(s.value || 0);
-    const c = interpolate(f, [8, Math.min(durationInFrames - 20, 58)], [0, v], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-    const shown = v % 1 === 0 ? Math.round(c).toLocaleString("en-US") : c.toFixed(1);
-    const ring = interpolate(f, [6, Math.min(durationInFrames - 15, 70)], [0, 1], { extrapolateRight: "clamp" });
-    const R = Math.min(W, H) * 0.27;
-    return (
-      <AbsoluteFill style={{ opacity: inP }}>
-        <Bg dark={dark} />
-        <Kicker t={s.sub} dark={dark} size={Math.round(base * 0.34)} />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "center" }}>
-          <svg width={R * 2.4} height={R * 2.4} style={{ position: "absolute" }}>
-            <circle cx={R * 1.2} cy={R * 1.2} r={R} stroke={dark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.08)"} strokeWidth={12} fill="none" />
-            <circle cx={R * 1.2} cy={R * 1.2} r={R} stroke={ACC} strokeWidth={12} fill="none" strokeLinecap="round"
-              strokeDasharray={2 * Math.PI * R} strokeDashoffset={2 * Math.PI * R * (1 - ring * 0.82)}
-              transform={`rotate(-90 ${R * 1.2} ${R * 1.2})`} />
-          </svg>
-          <div style={{ direction: "rtl", fontFamily: FONT, textAlign: "center" }}>
-            <div style={{ color: fg, fontSize: base * 1.7, fontWeight: 800, lineHeight: 1 }}>{shown}<span style={{ fontSize: base * 0.7, color: ACC, marginRight: 8 }}>{s.unit || ""}</span></div>
-          </div>
-        </AbsoluteFill>
-        <div style={{ position: "absolute", bottom: "13%", width: "100%", paddingLeft: pad, paddingRight: pad, textAlign: "center" }}>
-          <Words text={s.text} from={10} per={per} size={fitSize(s.text, base * 0.78)} color={fg} />
+    <AbsoluteFill style={{ background: BG }}>
+      {els.map((e, i) => (
+        <El key={i} e={e} f={f} dur={dur} idx={idx} />
+      ))}
+      <div style={{ position: "absolute", left: 0, width: "100%", top: ty - size, textAlign: "center", direction: "rtl", fontFamily: FONT, fontWeight: 800, fontSize: size, lineHeight: 1.4, color: WHITE, textShadow: "0 3px 16px rgba(0,0,0,0.85)", opacity: capOpacity, padding: "0 40px", boxSizing: "border-box" }}>
+        {text}
+      </div>
+      {s.text2 ? (
+        <div style={{ position: "absolute", left: 0, width: "100%", top: ty - size + size * 1.4, textAlign: "center", direction: "rtl", fontFamily: FONT, fontWeight: 800, fontSize: size, lineHeight: 1.4, color: WHITE, textShadow: "0 3px 16px rgba(0,0,0,0.85)", opacity: capOpacity, padding: "0 40px", boxSizing: "border-box" }}>
+          {s.text2}
         </div>
-      </AbsoluteFill>
-    );
-  }
-
-  if (type === "bars") {
-    const items = (s.items || []).slice(0, 5);
-    const max = Math.max(1, ...items.map((i) => Math.abs(Number(i.value || 0))));
-    return (
-      <AbsoluteFill style={{ opacity: inP }}>
-        <Bg dark={dark} accent={ACC2} />
-        <Kicker t={s.sub} dark={dark} size={Math.round(base * 0.34)} />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "stretch", padding: pad, direction: "rtl" }}>
-        <div style={{ marginBottom: Math.round(H * 0.07) }}>
-          <Words text={s.text} from={4} per={per} size={fitSize(s.text, base * 0.72)} color={fg} />
-        </div>
-        <div style={{ direction: "rtl" }}>
-          {items.map((it, i) => {
-            const st = 12 + i * 7;
-            const p = interpolate(f, [st, st + 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-            const wpc = (Math.abs(Number(it.value || 0)) / max) * 100 * p;
-            return (
-              <div key={i} style={{ marginBottom: Math.round(H * 0.022) }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
-                  <span style={{ color: fg, fontFamily: FONT, fontSize: base * 0.42, fontWeight: 700 }}>{it.label}</span>
-                  <span style={{ color: ACC, fontFamily: FONT, fontSize: base * 0.42, fontWeight: 800 }}>{Math.round(Number(it.value || 0) * p)}</span>
-                </div>
-                <div style={{ height: Math.round(H * 0.022), background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)", borderRadius: 99, overflow: "hidden" }}>
-                  <div style={{ width: `${wpc}%`, height: "100%", borderRadius: 99, background: i % 2 ? ACC2 : ACC, marginRight: "auto" }} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        </AbsoluteFill>
-      </AbsoluteFill>
-    );
-  }
-
-  if (type === "line") {
-    const items = (s.items || []).slice(0, 6);
-    const vals = items.map((i) => Math.abs(Number(i.value || 0)));
-    const max = Math.max(1, ...vals);
-    const w = W - pad * 2;
-    const h = H * 0.34;
-    const pts = vals.map((v, i) => {
-      const x = items.length > 1 ? (i / (items.length - 1)) * w : w / 2;
-      const y = h - (v / max) * h;
-      return [x, y];
-    });
-    const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
-    const draw = interpolate(f, [10, Math.min(durationInFrames - 18, 62)], [0, 1], { extrapolateRight: "clamp" });
-    const len = pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0) || 1;
-    return (
-      <AbsoluteFill style={{ opacity: inP }}>
-        <Bg dark={dark} accent={ACC2} />
-        <Kicker t={s.sub} dark={dark} size={Math.round(base * 0.34)} />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", padding: pad }}>
-        <div style={{ width: "100%", marginBottom: Math.round(H * 0.07) }}>
-          <Words text={s.text} from={4} per={per} size={fitSize(s.text, base * 0.7)} color={fg} />
-        </div>
-        <div style={{ width: "100%" }}>
-          <svg width={w} height={h + 20} style={{ overflow: "visible", direction: "ltr" }}>
-            <path d={d + ` L${w},${h} L0,${h} Z`} fill={ACC2} opacity={0.12} />
-            <path d={d} stroke={ACC2} strokeWidth={7} fill="none" strokeLinecap="round" strokeLinejoin="round"
-              strokeDasharray={len} strokeDashoffset={len * (1 - draw)} />
-            {pts.map((p, i) => {
-              const on = interpolate(f, [10 + i * 6, 16 + i * 6], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-              return <circle key={i} cx={p[0]} cy={p[1]} r={9 * on} fill={ACC} />;
-            })}
-          </svg>
-        </div>
-        </AbsoluteFill>
-      </AbsoluteFill>
-    );
-  }
-
-  if (type === "list") {
-    const items = (s.items || []).slice(0, 4);
-    return (
-      <AbsoluteFill style={{ opacity: inP }}>
-        <Bg dark={dark} />
-        <Kicker t={s.sub} dark={dark} size={Math.round(base * 0.34)} />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "stretch", padding: pad, direction: "rtl" }}>
-        <div style={{ marginBottom: Math.round(H * 0.07) }}>
-          <Words text={s.text} from={4} per={per} size={fitSize(s.text, base * 0.74)} color={fg} />
-        </div>
-        <div style={{ direction: "rtl" }}>
-          {items.map((it, i) => {
-            const st = 14 + i * 9;
-            const p = spring({ frame: f - st, fps: 30, config: { damping: 200 } });
-            return (
-              <div key={i} style={{ display: "flex", alignItems: "center", gap: 18, marginBottom: Math.round(H * 0.026), opacity: p, transform: `translateX(${(1 - p) * 40}px)` }}>
-                <div style={{ width: base * 0.5, height: base * 0.5, borderRadius: 99, border: `4px solid ${ACC}`, display: "flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
-                  <div style={{ width: base * 0.2, height: base * 0.2, borderRadius: 99, background: ACC }} />
-                </div>
-                <span style={{ color: fg, fontFamily: FONT, fontSize: base * 0.46, fontWeight: 700 }}>{it.label}</span>
-              </div>
-            );
-          })}
-        </div>
-        </AbsoluteFill>
-      </AbsoluteFill>
-    );
-  }
-
-  return (
-    <AbsoluteFill style={{ opacity: inP }}>
-      <Bg dark={dark} />
-      <AbsoluteFill style={{ justifyContent: "center", alignItems: "center" }}>
-        <div style={{ position: "absolute", width: Math.min(W, H) * 0.78, height: Math.min(W, H) * 0.78, borderRadius: 999, background: `radial-gradient(circle, ${ACC}1f 0%, rgba(0,0,0,0) 68%)`, transform: `scale(${1 + Math.sin((f / Math.max(1, durationInFrames)) * Math.PI) * 0.06})` }} />
-        <div style={{ position: "absolute", width: Math.min(W, H) * 0.62, height: 3, background: `linear-gradient(90deg, rgba(0,0,0,0) 0%, ${ACC}cc 50%, rgba(0,0,0,0) 100%)`, opacity: inP, transform: `translateY(${Math.min(W, H) * 0.16}px)` }} />
-      </AbsoluteFill>
-      <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", padding: pad }}>
-        <Words text={s.text} from={8} per={per} size={fitSize(s.text, base)} color={fg} />
-      </AbsoluteFill>
-      <Kicker t={s.sub} dark={dark} size={Math.round(base * 0.34)} />
+      ) : null}
     </AbsoluteFill>
   );
 };
 
-export const Anim: React.FC<AnimProps> = ({ scenes, width, height }) => {
+export const Anim: React.FC<AnimProps> = ({ scenes }) => {
   const { fps } = useVideoConfig();
-  const W = width || 1080;
-  const H = height || 1080;
-  const list = scenes && scenes.length ? scenes : [{ type: "title", text: "", dur: 4 } as AnimScene];
-  let at = 0;
-  const placed = list.map((s, i) => {
-    const dur = Math.max(1.5, Number(s.dur || 4.2));
-    const from = at;
-    at += Math.round(dur * fps);
-    return { s, from, frames: Math.round(dur * fps), i };
-  });
+  const list = scenes && scenes.length ? scenes : [{ text: "اختبار", dur: 3 }];
+  let start = 0;
   return (
-    <AbsoluteFill style={{ backgroundColor: "#000" }}>
-      {placed.map((p) => (
-        <Sequence key={p.i} from={p.from} durationInFrames={p.frames}>
-          <SceneBody s={p.s} W={W} H={H} />
-        </Sequence>
-      ))}
+    <AbsoluteFill style={{ background: BG }}>
+      {list.map((s, i) => {
+        const dur = Math.max(1, Math.round(Number(s.dur || 3) * fps));
+        const from = start;
+        start += dur;
+        return (
+          <Sequence key={i} from={from} durationInFrames={dur} name={`scene-${i + 1}`}>
+            <Scene s={s} idx={i} />
+          </Sequence>
+        );
+      })}
     </AbsoluteFill>
   );
 };
