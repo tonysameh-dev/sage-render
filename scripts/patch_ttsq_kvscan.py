@@ -1,4 +1,3 @@
-import re
 p='/opt/sagebot-ttsq/ttsq.js'
 s=open(p).read()
 new='''async function nextItem() {
@@ -14,7 +13,7 @@ new='''async function nextItem() {
     for (const it of items) {
       if (!it || !it.k || it.k.indexOf("ttsq:") !== 0) continue;
       let v = it.v;
-      if (!v) {
+      if (!v || !v.status) {
         try {
           const r3 = await fetch(B + "/t/kvget?k=" + TK + "&key=" + encodeURIComponent(it.k), { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(20000) });
           const j3 = await r3.json();
@@ -30,6 +29,8 @@ new='''async function nextItem() {
   return null;
 }
 '''
-s2=re.sub(r'async function nextItem\(\) \{.*?\n\}\n', new, s, count=1, flags=re.S)
+i=s.index('async function nextItem()')
+j=s.index('\n}\n', i)+3
+s2=s[:i]+new+s[j:]
 open(p,'w').write(s2)
-print('patched2', len(s), len(s2))
+print('patched3', len(s), len(s2))
