@@ -13,7 +13,14 @@ new='''async function nextItem() {
     const items = (j2 && j2.items) || [];
     for (const it of items) {
       if (!it || !it.k || it.k.indexOf("ttsq:") !== 0) continue;
-      const v = it.v;
+      let v = it.v;
+      if (!v) {
+        try {
+          const r3 = await fetch(B + "/t/kvget?k=" + TK + "&key=" + encodeURIComponent(it.k), { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(20000) });
+          const j3 = await r3.json();
+          v = j3 && j3.value;
+        } catch (e) { v = null; }
+      }
       if (!v || v.status !== "new") continue;
       const body = Object.assign({}, v, { status: "claimed" });
       await fetch(B + "/t/kvput?k=" + TK + "&name=" + encodeURIComponent(it.k) + "&v=" + encodeURIComponent(JSON.stringify(body)), { headers: { "user-agent": "Mozilla/5.0" } });
@@ -25,4 +32,4 @@ new='''async function nextItem() {
 '''
 s2=re.sub(r'async function nextItem\(\) \{.*?\n\}\n', new, s, count=1, flags=re.S)
 open(p,'w').write(s2)
-print('patched', len(s), len(s2))
+print('patched2', len(s), len(s2))
