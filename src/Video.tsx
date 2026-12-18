@@ -4,6 +4,13 @@ import { AbsoluteFill, Img, interpolate, Sequence, useCurrentFrame, useVideoConf
 export type SceneSpec = { text: string; img?: string; dur?: number; kicker?: string; theme?: string; value?: number; unit?: string; sub?: string };
 export type VideoProps = { scenes: SceneSpec[]; fps?: number; width?: number; height?: number; theme?: string; zoom?: boolean };
 
+const upImg = (u: string) => {
+  if (!u) return u;
+  if (u.indexOf("res.cloudinary.com") < 0 || u.indexOf("/upload/") < 0) return u;
+  if (/\/upload\/[a-z]+_/.test(u)) return u;
+  return u.replace("/upload/", "/upload/w_2160,h_2160,c_fill,q_auto:best,e_sharpen:60/");
+};
+
 const FONT = '"Cairo","Tajawal","IBM Plex Sans Arabic","Noto Sans Arabic","Noto Kufi Arabic",sans-serif';
 
 const fitSize = (t: string, base: number) => {
@@ -38,7 +45,7 @@ const Words: React.FC<{ text: string; from: number; per: number; size: number; c
             const st = from + idx * per;
             const p = interpolate(f, [st, st + 9], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
             return (
-              <span key={w + String(idx)} style={{ display: "inline-block", opacity: p, transform: `translateY(${(1 - p) * size * 0.3}px)`, color, fontSize: size, fontWeight: weight || 900, lineHeight: 1.28, fontFamily: FONT, textShadow: "0 4px 22px rgba(0,0,0,0.55)", margin: "0 0.13em" }}>{w}</span>
+              <span key={w + String(idx)} style={{ display: "inline-block", opacity: p, transform: `translateY(${(1 - p) * size * 0.3}px)`, color, fontSize: size, fontWeight: weight || 900, lineHeight: 1.28, fontFamily: FONT, textShadow: "0 4px 24px rgba(0,0,0,0.9), 0 1px 4px rgba(0,0,0,0.8)", margin: "0 0.13em" }}>{w}</span>
             );
           })}
         </div>
@@ -93,7 +100,7 @@ const SceneView: React.FC<{ s: SceneSpec; width: number; height: number; zoomOn:
   return (
     <AbsoluteFill style={{ opacity: op, backgroundColor: "#000" }}>
       <AbsoluteFill style={{ overflow: "hidden" }}>
-        <Img src={s.img as string} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${kb}) translateX(${panX}%)` }} />
+        <Img src={upImg(s.img as string)} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${kb}) translateX(${panX}%)` }} />
       </AbsoluteFill>
       <Grade />
       <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.55) 30%, rgba(0,0,0,0.05) 62%, rgba(0,0,0,0.28) 100%)" }} />
@@ -106,7 +113,7 @@ const SceneView: React.FC<{ s: SceneSpec; width: number; height: number; zoomOn:
         <Words text={s.text} from={6} per={per} size={size} maxW={Math.round(width * 0.84)} color="#ffffff" />
       </AbsoluteFill>
       {s.sub ? (
-        <div style={{ position: "absolute", top: Math.round(height * 0.075), width: "100%", textAlign: "center", direction: "rtl", color: "rgba(255,255,255,0.78)", fontFamily: FONT, fontSize: Math.round(base * 0.34), fontWeight: 700, letterSpacing: 1.2 }}>{s.sub}</div>
+        <div style={{ position: "absolute", top: Math.round(height * 0.075), width: "100%", textAlign: "center", direction: "rtl", color: "#ffffff", fontFamily: FONT, fontSize: Math.round(base * 0.38), fontWeight: 800, letterSpacing: 1.2, textShadow: "0 3px 16px rgba(0,0,0,0.85)" }}>{s.sub}</div>
       ) : null}
     </AbsoluteFill>
   );
