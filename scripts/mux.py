@@ -15,6 +15,7 @@ audio = json.loads(os.environ["AUDIO"])
 out = os.environ.get("OUT", "out.mp4")
 props = json.load(open("props.json", encoding="utf-8"))
 WAIT_S = int(os.environ.get("AUDIO_WAIT_S", "180"))
+LEAD_MS = int(os.environ.get("VOICE_LEAD_MS", "100"))
 deadline = time.time() + WAIT_S
 
 
@@ -58,7 +59,11 @@ missing = []
 segs = []
 for i, url in enumerate(audio):
     dur = str(props["scenes"][i].get("dur", 4.5))
-    data = fetch(url)
+    local = os.environ.get("VOICE_DIR")
+    if local and os.path.exists(os.path.join(local, "a%d.wav" % i)):
+        data = open(os.path.join(local, "a%d.wav" % i), "rb").read()
+    else:
+        data = fetch(url)
     if data is None:
         missing.append(i)
         continue
@@ -66,7 +71,7 @@ for i, url in enumerate(audio):
     open(wav, "wb").write(data)
     seg = "p%d.wav" % i
     subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-i", wav, "-af", "adelay=350|350,apad",
+        ["ffmpeg", "-y", "-v", "error", "-i", wav, "-af", "adelay=%d|%d,apad" % (LEAD_MS, LEAD_MS),
          "-t", dur, "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", seg],
         check=True,
     )
