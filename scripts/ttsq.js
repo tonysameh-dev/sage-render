@@ -4,7 +4,7 @@ const B = process.env.WB || "https://tony-agent.tonytony03345.workers.dev";
 const TK = process.env.TK || "tk_650e1900e94adb1ca382e9e3";
 const PAT = process.env.GH_PAT || "";
 const REPO = process.env.GH_REPO || "tonysameh-dev/sage-render";
-const WF = process.env.GH_WF || "tts.yml";
+const WF = process.env.GH_WF || "tts-gemini.yml";
 const POLL = 1500;
 const GIVE_UP_MS = 8 * 60 * 1000;
 
