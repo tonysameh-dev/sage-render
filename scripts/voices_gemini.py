@@ -136,8 +136,25 @@ if n > 1:
         inner = [p for p in sil if p[1] is not None and p[0] > 0.35 and p[1] < total - 0.35]
         print("single request: %.2fs, pauses=%d (need %d), usage=%s"
               % (total, len(inner), n - 1, usage), flush=True)
-        if len(inner) == n - 1:
-            cuts = [0.0] + [round((a + b) / 2, 3) for a, b in inner] + [total]
+        if len(inner) >= n - 1:
+            mids = [round((a + b) / 2, 3) for a, b in inner]
+            chars = [len(t) for t in texts]
+            tot_c = sum(chars) or 1
+            exp, acc = [], 0.0
+            for c in chars[:-1]:
+                acc += c
+                exp.append(acc / tot_c * total)
+            chosen, last = [], 0.0
+            for e in exp:
+                pool = [m for m in mids if m > last + 0.2]
+                if not pool:
+                    chosen = []
+                    break
+                pick = min(pool, key=lambda m: abs(m - e))
+                chosen.append(pick)
+                last = pick
+            if chosen and len(chosen) == n - 1:
+                cuts = [0.0] + chosen + [total]
             durs = []
             for i in range(n):
                 seg = os.path.join(OUT_DIR, "seg%d.wav" % i)
@@ -172,5 +189,5 @@ if not used_single:
         os.remove(raw)
         durs.append(duration(os.path.join(OUT_DIR, "a%d.wav" % i)))
         print("  scene %d %.2fs usage=%s" % (i, durs[-1], usage), flush=True)
-        time.sleep(1)
+        time.sleep(21)
     set_durs(durs, "per-scene")
