@@ -60,3 +60,24 @@ jobs:
           OUT: ${{ github.event.client_payload.out || 'out.mp4' }}
         run: |
           curl -s -X POST --data-binary @"$OUT" -H "content-type: video/mp4" "$CB"
+      - name: Report failure to the user
+        if: failure()
+        env:
+          CB: ${{ github.event.client_payload.cb }}
+        run: |
+          set +e
+          KEY=$(printf '%s' "$CB" | sed -n 's/.*[?&]k=\([^&]*\).*/\1/p')
+          ID=$(printf '%s' "$CB" | sed -n 's/.*[?&]id=\([^&]*\).*/\1/p')
+          CHAT=$(printf '%s' "$CB" | sed -n 's/.*[?&]chat=\([^&]*\).*/\1/p')
+          if [ -n "$KEY" ] && [ -n "$CHAT" ]; then
+            curl -s -G "https://tony-agent.tonytony03345.workers.dev/t/tg" \
+              --data-urlencode "k=$KEY" \
+              --data-urlencode "meth=sendMessage" \
+              --data-urlencode "real=1" \
+              --data-urlencode "p={\"chat_id\":\"$CHAT\",\"text\":\"معلش، مقدرتش أجهّز الفيديو دلوقتي. جرّب تبعت الطلب تاني بعد شوية.\"}" || true
+          fi
+          if [ -n "$KEY" ] && [ -n "$ID" ]; then
+            curl -s -G "https://tony-agent.tonytony03345.workers.dev/rq/done" \
+              --data-urlencode "k=$KEY" --data-urlencode "id=$ID" \
+              --data-urlencode "ok=0" --data-urlencode "err=render-failed" || true
+          fi
