@@ -37,7 +37,16 @@ jobs:
         env:
           COMP: ${{ github.event.client_payload.composition || inputs.composition || 'Main' }}
           OUT: ${{ github.event.client_payload.out || inputs.out || 'out.mp4' }}
-        run: npx remotion render src/index.tsx "$COMP" "$OUT" --props=props.json --concurrency=2 --log=error
+        run: |
+          for i in 1 2 3; do
+            echo "render attempt $i"
+            if npx remotion render src/index.tsx "$COMP" "$OUT" --props=props.json --concurrency=2 --log=error; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "render failed after 3 attempts"
+          exit 1
       - name: Upload video
         uses: actions/upload-artifact@v4
         with:
@@ -52,7 +61,16 @@ jobs:
         env:
           AUDIO: ${{ toJSON(github.event.client_payload.audio) }}
           OUT: ${{ github.event.client_payload.out || 'out.mp4' }}
-        run: python3 scripts/mux.py
+        run: |
+          for i in 1 2 3; do
+            echo "mux attempt $i"
+            if python3 scripts/mux.py; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "mux failed after 3 attempts"
+          exit 1
       - name: Deliver
         if: ${{ github.event.client_payload.cb != '' }}
         env:
