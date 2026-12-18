@@ -42,13 +42,15 @@ jobs:
         env:
           PROPS: ${{ github.event.client_payload.props || inputs.props }}
         run: printf '%s' "$PROPS" > props.json
-      - name: Voices (Gemini TTS, one request for the whole script)
+      - name: Voices first (voice segments from the queue, then scene durations)
+        if: ${{ github.event.client_payload.audio != null }}
         env:
-          GEMINI_KEYS: ${{ secrets.GEMINI_KEYS }}
-          GEMINI_TTS_VOICE: "Charon"
+          AUDIO: ${{ toJSON(github.event.client_payload.audio) }}
           VOICE_DIR: voices
           SCENE_PAD: "0.25"
-        run: python3 scripts/voices_gemini.py
+          SCENE_MAX: "9.0"
+          AUDIO_WAIT_S: "420"
+        run: python3 scripts/voice_durs.py
       - name: Render
         env:
           COMP: ${{ github.event.client_payload.composition || inputs.composition || 'Main' }}
