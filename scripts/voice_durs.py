@@ -58,8 +58,20 @@ for i, url in enumerate(audio):
         missing.append(i)
         durs.append(None)
         continue
+    raw = os.path.join(OUT_DIR, "raw%d.wav" % i)
+    open(raw, "wb").write(data)
+    # Trim the leading/trailing silence the TTS leaves, so the scene ends right after the voice.
     wav = os.path.join(OUT_DIR, "a%d.wav" % i)
-    open(wav, "wb").write(data)
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-i", raw, "-af",
+         "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB,"
+         "areverse,"
+         "silenceremove=start_periods=1:start_duration=0.02:start_threshold=-45dB,"
+         "areverse",
+         "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", wav],
+        check=True,
+    )
+    os.remove(raw)
     d = duration(wav)
     durs.append(d)
 
